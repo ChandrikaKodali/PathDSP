@@ -20,20 +20,32 @@ from sklearn.metrics import (
 
 BASE_DIR = Path(__file__).resolve().parent
 
+# Compressed GDSC dataset
 DATA_FILE = (
-    BASE_DIR / "data/processed_data/GDSC/PathDSP_GDSC_input.txt"
+    BASE_DIR
+    / "data"
+    / "processed_data"
+    / "GDSC"
+    / "PathDSP_GDSC_input.txt.gz"
 )
 
 MODEL_FILE = (
-    BASE_DIR / "outputs/pathdsp_gdsc.FNN.cv_10best_model.pt"
+    BASE_DIR
+    / "outputs"
+    / "pathdsp_gdsc.FNN.cv_10best_model.pt"
 )
 
 PREDICTION_FILE = (
-    BASE_DIR / "outputs/pathdsp_gdsc.FNN.cv_10.Prediction.txt"
+    BASE_DIR
+    / "outputs"
+    / "pathdsp_gdsc.FNN.cv_10.Prediction.txt"
 )
 
 MODEL_FOLDER = (
-    BASE_DIR / "original_pathdsp/PathDSP-working/PathDSP"
+    BASE_DIR
+    / "original_pathdsp"
+    / "PathDSP-working"
+    / "PathDSP"
 )
 
 sys.path.insert(0, str(MODEL_FOLDER))
@@ -145,14 +157,35 @@ def load_dataset():
 
     if not DATA_FILE.exists():
         raise FileNotFoundError(
-            f"Dataset not found: {DATA_FILE}"
+            f"Compressed dataset not found: {DATA_FILE}"
         )
 
-    return pd.read_csv(
-        DATA_FILE,
-        sep="\t",
-        index_col=[0, 1]
-    )
+    try:
+
+        data = pd.read_csv(
+            DATA_FILE,
+            sep="\t",
+            index_col=[0, 1],
+            compression="gzip"
+        )
+
+        if "drug_response" not in data.columns:
+            raise ValueError(
+                "drug_response column not found."
+            )
+
+        if data.empty:
+            raise ValueError(
+                "The dataset is empty."
+            )
+
+        return data
+
+    except Exception as e:
+
+        raise RuntimeError(
+            f"Error loading dataset: {e}"
+        )
 
 
 # ==================================================
