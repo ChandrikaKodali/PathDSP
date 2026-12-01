@@ -1,0 +1,100 @@
+"""
+Train a neural network for regression task:
+    cv: 10
+    batch size: 8
+    initializer: He normal initializer
+    optimizer: AdamMax
+    learning rate: 0.0004
+    loss: RMSE
+
+Calculate RMSE at once, Oct. 3, 2020 revised
+"""
+
+
+import argparse
+import numpy as np
+import pandas as pd
+import scipy.stats as scistat
+from datetime import datetime
+
+import sklearn.preprocessing as skpre
+import sklearn.model_selection as skms
+import sklearn.metrics as skmts
+import sklearn.utils as skut
+
+import torch as tch
+import torch.utils.data as tchud
+
+import myModel as mynet
+import myFit as myfit
+import myDataloader as mydl
+import myDatasplit as mysplit
+import myUtility as myutil
+import myMetrics as mymts
+
+import shap as sp
+
+class RMSELoss(tch.nn.Module):
+    def __init__(self):
+        super(RMSELoss,self).__init__()
+
+    def forward(self,x,y):
+        eps = 1e-6
+        criterion = tch.nn.MSELoss()
+        loss = tch.sqrt(criterion(x, y) + eps)
+        return loss
+
+def fit(net, train_dl, valid_dl, epochs, learning_rate, device, opt_fn):
+    """
+    Return train and valid performance including loss
+
+    :param net: model
+    :param train_dl: train dataloader
+    :param valid_dl: valid dataloader
+    :param epochs: integer representing EPOCH
+    :param learning_rate: float representing LEARNING_RATE
+    :param device: string representing cpu or cuda:0
+    :param opt_fn: optimization function in torch (e.g., tch.optim.Adam)
+    :param loss_fn: loss function in torch (e.g., tch.nn.MSELoss)
+    """
+    # setup
+    criterion = RMSELoss() # setup LOSS function
+    optimizer = opt_fn(net.parameters(), lr=learning_rate, weight_decay=1e-5) # setup optimizer
+    net = net.to(device) # load the network onto the device
+    trainloss_list = [] # metrics: MSE, size equals to EPOCH
+    validloss_list = [] # metrics: MSE, size equals to EPOCH
+    early_stopping = myutil.EarlyStopping(patience=30, verbose=True) # initialize the early_stopping
+    # repeat the training for EPOCH times
+    for epoch in range(epochs):
+        ## training phase
+        net.train()
+        # initial loss
+        train_epoch_loss = 0.0 # save loss for each epoch, batch by batch
+        for i, (X_train, y_train) in enumerate(train_dl):
+            X_train, y_train = X_train.to(device), y_train.to(device) # load data onto the device
+            y_train_pred  = net(X_train) # train result
+            train_loss = criterion(y_train_pred, y_train.float()) # calculate loss
+            optimizer.zero_grad() # clear gradients
+            train_loss.backward() # backpropagation
+            #### add this if you have gradient explosion problem ###
+            clip_value = 5
+            tch.nn.utils.clip_grad_value_(net.parameters(), clip_value)
+            ########climp gradient within -5 ~ 5 ###################
+            optimizer.step() # update weights
+            train_epoch_loss += train_loss.item() # adding loss from each batch
+        # calculate total loss of all batches
+        avg_train_loss = train_epoch_loss / len(train_dl)
+        trainloss_list.append( avg_train_loss )
+        ## validation phase
+        with tch.no_grad():
+            net.eval()
+            valid_epoch_loss = 0.0 # save loss for each epoch, batch by batch
+            for i, (X_valid, y_valid) in enumerate(valid_dl):
+                X_valid, y_valid = X_valid.to(device), y_valid.to(device) # load data onto the device
+                y_valid_pred  = net(X_valid) # valid result
+                valid_loss = criterion(y_valid_pred, y_valid.float())#y_valid.unsqueeze(1)) # calculate loss
+                valid_epoch_loss += valid_loss.item() # adding loss from each batch
+        # calculate total loss of all batches, and append to result list
+        avg_valid_loss = valid_epoch_loss / len(valid_dl)
+        validloss_list.append( avg_valid_loss)
+

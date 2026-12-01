@@ -1,0 +1,13 @@
+﻿venv/
+pathdsp_env/
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+.streamlit/secrets.toml
+
+# Large original dataset
+data/
+
+# Local error logs
+pathdsp_error.txt
